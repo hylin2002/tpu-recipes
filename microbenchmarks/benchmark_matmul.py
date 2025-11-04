@@ -14,6 +14,16 @@ from typing import Any
 from benchmark_utils import run_bench
 import jax
 import jax.numpy as jnp
+import numpy as np
+
+from jax.sharding import Mesh
+from jax.sharding import NamedSharding
+from jax.sharding import PartitionSpec as P
+
+def create_mesh() -> Mesh:
+    """Creates a mesh."""
+    mesh = Mesh(np.array(jax.devices()), axis_names="i")
+    return mesh
 
 
 def matmul(a, b):
@@ -122,10 +132,15 @@ def main():
   if args.libtpu_args:
     os.environ["LIBTPU_INIT_ARGS"] = args.libtpu_args
 
+  mesh = create_mesh()
+
   dtype = get_dtype(args.dtype)
   m, n, k = args.dim[0], args.dim[1], args.dim[2]
   a = jax.random.normal(jax.random.key(0), (m, n)).astype(dtype)
   b = jax.random.normal(jax.random.key(0), (n, k)).astype(dtype)
+
+  a = jax.device_put(a, NamedSharding(mesh, P("i", None)))
+  b = jax.device_put(b, NamedSharding(mesh, P(None, None)))
 
   compiled = jax.jit(matmul).lower(a, b).compile()
   matcher = re.compile(args.trace_matcher) if args.trace_matcher else None
@@ -153,3 +168,4 @@ def main():
 
 if __name__ == "__main__":
   main()
+
